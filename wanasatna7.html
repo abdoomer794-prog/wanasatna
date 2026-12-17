@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ونستنا</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial;background:#0f0f0f;color:#fff;margin:0}
+.box{max-width:500px;margin:auto;padding:15px}
+input,button{width:100%;padding:13px;margin:6px 0;border-radius:12px;border:0;font-size:16px}
+input{background:#222;color:#fff}
+button{background:#ff7a00;color:#fff;font-weight:bold}
+#msgs{height:62vh;overflow:auto;background:#1a1a1a;border-radius:16px;padding:10px}
+.msg{max-width:80%;padding:9px 12px;border-radius:16px;margin:7px 0;background:#2a2a2a;width:fit-content}
+.msg.me{background:#ff7a00;margin-right:auto}
+.msg b{color:#ffb066;font-size:13px}
+.msg.me b{color:#fff}
+#chat,#friends{display:none}
+.row{display:flex;gap:6px}.row button{width:90px}
+.friend{display:flex;align-items:center;gap:10px;background:#1e1e1e;text-align:right}
+.avatar{width:42px;height:42px;border-radius:50%;background:#ff7a00;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.head{display:flex;align-items:center;gap:10px}
+#err{color:#ff5555}
+</style>
+</head>
+<body>
+<div class="box">
+<h2>🔥 ونستنا</h2>
+<div id="auth">
+<input id="name" placeholder="اسمك (للحساب الجديد بس)">
+<input id="email" dir="ltr" placeholder="الإيميل">
+<input id="pass" type="password" placeholder="كلمة السر">
+<button onclick="register()">إنشاء حساب جديد</button>
+<button onclick="login()">دخول</button>
+<p id="err"></p>
+</div>
+<div id="friends">
+<div class="head"><div class="avatar" id="myAvatar">؟</div><h3 id="myName"></h3></div>
+<h3>الأصحاب</h3>
+<div id="friendList"></div>
+<div class="row">
+<input id="friendName" placeholder="اسم صاحب جديد">
+<button onclick="addFriend()">إضافة</button>
+</div>
+<button onclick="logout()">خروج</button>
+</div>
+<div id="chat">
+<div class="head"><div class="avatar" id="chatAvatar">؟</div><h3 id="chatTitle"></h3></div>
+<div id="msgs"></div>
+<div class="row">
+<input id="text" placeholder="اكتب رسالتك...">
+<button onclick="send()">إرسال</button>
+</div>
+<button onclick="back()">رجوع للأصحاب</button>
+</div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+apiKey:"AIzaSyCy2jB9zb9vPhbIbkjC5nEm-C2Wl5yiApQ",
+authDomain:"wanasatna-80a72.firebaseapp.com",
+projectId:"wanasatna-80a72",
+storageBucket:"wanasatna-80a72.firebasestorage.app",
+messagingSenderId:"692441582747",
+appId:"1:692441582747:web:00a4787f2f259657e5ca3e"
+});
+const db=firebase.firestore();
+const $=id=>document.getElementById(id);
+const clean=()=>$('email').value.trim().toLowerCase().replace(/\s/g,'');
+let room='عام',unsub=null,me=null,friends=['Ahmed','عام'];
+async function register(){
+let email=clean(),pass=$('pass').value,name=$('name').value.trim();
+if(!name||!email||pass.length<6){$('err').textContent='اكتب الاسم والإيميل وكلمة سر 6 حروف أو أكتر';return}
+$('err').textContent='جاري إنشاء الحساب...';
+try{
+let ref=db.collection('users').doc(email);
+let doc=await ref.get();
+if(doc.exists){$('err').textContent='الحساب ده موجود، دوس دخول';return}
+await ref.set({name:name,pass:pass});
+enter(name,email);
+}catch(e){$('err').textContent=e.message}
+}
+async function login(){
+let email=clean(),pass=$('pass').value;
+if(!email||!pass){$('err').textContent='اكتب الإيميل وكلمة السر';return}
+$('err').textContent='جاري الدخول...';
+try{
+let doc=await db.collection('users').doc(email).get();
+if(!doc.exists){$('err').textContent='ما في حساب بالإيميل ده، اعمل حساب جديد';return}
+if(doc.data().pass!==pass){$('err').textContent='كلمة السر غلط';return}
+enter(doc.data().name,email);
+}catch(e){$('err').textContent=e.message}
+}
+function enter(name,email){
+me={name:name,email:email};
+$('auth').style.display='none';
+$('friends').style.display='block';
+$('myName').textContent=name;
+$('myAvatar').textContent=name[0].toUpperCase();
+showFriends();
+}
+function logout(){
+me=null;
+$('friends').style.display='none';
+$('chat').style.display='none';
+$('auth').style.display='block';
+}
+function showFriends(){
+$('friendList').innerHTML='';
+friends.forEach(f=>{
+$('friendList').innerHTML+='<button class="friend" onclick="enterChat(\''+f+'\')"><span class="avatar">'+f[0].toUpperCase()+'</span>'+f+'</button>';
+});
+}
+function addFriend(){
+let f=$('friendName').value.trim();if(!f)return;
+friends.push(f);$('friendName').value='';showFriends();
+}
+function enterChat(name){
+room=name;$('chatTitle').textContent=name;
+$('chatAvatar').textContent=name[0].toUpperCase();
+$('friends').style.display='none';$('chat').style.display='block';
+listen();
+}
+function back(){
+if(unsub)unsub();
+$('chat').style.display='none';$('friends').style.display='block';
+}
+function listen(){
+if(unsub)unsub();
+unsub=db.collection('messages').orderBy('time').limitToLast(100).onSnapshot(s=>{
+$('msgs').innerHTML='';
+s.forEach(d=>{
+let m=d.data();if((m.room||'عام')!==room)return;
+let mine=m.email===me.email?'me':'';
+$('msgs').innerHTML+='<div class="msg '+mine+'"><b>'+(m.name||'زول')+'</b><br>'+m.text+'</div>';
+});
+$('msgs').scrollTop=999999;
+});
+}
+async function send(){
+let t=$('text').value.trim();if(!t)return;
+$('text').value='';
+await db.collection('messages').add({text:t,room:room,name:me.name,email:me.email,time:firebase.firestore.FieldValue.serverTimestamp()});
+}
+</script>
+</body>
+</html>
